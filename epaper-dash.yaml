@@ -1,0 +1,447 @@
+substitutions:
+  wifi_ssid: "YOUR_WIFI_SSID"
+  wifi_password: "YOUR_WIFI_PASSWORD"
+  ap_ssid: "EPaperDashAP"
+  ap_password: "YOUR_AP_PASSWORD"
+  ota_password: "YOUR_OTA_PASSWORD"
+  mqtt_broker: "mqtt://192.168.1.10:1883"
+  mqtt_username: "YOUR_MQTT_USER"
+  mqtt_password: "YOUR_MQTT_PASSWORD"
+
+esphome:
+  name: epaper-dash
+  friendly_name: E-Paper Dash
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: arduino
+
+psram:
+  mode: opio
+
+wifi:
+  ssid: !substitution wifi_ssid
+  password: !substitution wifi_password
+  ap:
+    ssid: !substitution ap_ssid
+    password: !substitution ap_password
+  fast_reconnect: true
+
+logger:
+  level: INFO
+  logs:
+    mqtt: DEBUG
+    display: DEBUG
+
+ota:
+  - platform: esphome
+    password: !substitution ota_password
+
+api:
+
+spi:
+  id: epaper_spi
+  clk_pin: GPIO12
+  mosi_pin: GPIO11
+  frequency: 10MHz
+
+font:
+  - file: "ttf/DejaVuSans.ttf"
+    id: f_sm
+    size: 16
+  - file: "ttf/DejaVuSans.ttf"
+    id: f_md
+    size: 26
+  - file: "ttf/DejaVuSans-Bold.ttf"
+    id: f_xl
+    size: 54
+
+time:
+  - platform: homeassistant
+    id: my_time
+
+globals:
+  - id: sel_zone
+    type: uint8_t
+    restore_value: true
+    initial_value: "0"
+  - id: dirty
+    type: bool
+    initial_value: "false"
+  - id: z_names
+    type: const char*[4]
+    initial_value: "{'LIVING', 'BEDROOM', 'KITCHEN', 'OFFICE'}"
+  - id: z_cur
+    type: float[4]
+    initial_value: "{0.0f, 0.0f, 0.0f, 0.0f}"
+  - id: z_tgt
+    type: float[4]
+    initial_value: "{18.0f, 18.0f, 18.0f, 18.0f}"
+  - id: z_mode
+    type: const char*[4]
+    initial_value: "{'off', 'off', 'off', 'off'}"
+  - id: z_act
+    type: bool[4]
+    initial_value: "{false, false, false, false}"
+  - id: boiler_on
+    type: bool
+    initial_value: "false"
+  - id: e_pv
+    type: float
+    initial_value: "0.0f"
+  - id: e_batt
+    type: float
+    initial_value: "0.0f"
+  - id: e_grid
+    type: float
+    initial_value: "0.0f"
+  - id: e_ev
+    type: float
+    initial_value: "0.0f"
+  - id: e_outdoor
+    type: float
+    initial_value: "0.0f"
+
+binary_sensor:
+  - platform: gpio
+    name: Dash Left
+    id: btn_left
+    internal: true
+    pin:
+      number: GPIO4
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      - timing:
+          - ON for at most 1s
+          - OFF for at least 0.3s
+        then:
+          - lambda: |-
+              int z = id(sel_zone) == 0 ? 3 : id(sel_zone) - 1;
+              id(sel_zone) = z;
+              id(dirty) = true;
+              char buf[96];
+              snprintf(buf, sizeof(buf), "{\"action\":\"select_room\",\"zone\":%d}", z);
+              id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - component.update: epaper
+
+  - platform: gpio
+    name: Dash Right
+    id: btn_right
+    internal: true
+    pin:
+      number: GPIO13
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      - timing:
+          - ON for at most 1s
+          - OFF for at least 0.3s
+        then:
+          - lambda: |-
+              int z = id(sel_zone) == 3 ? 0 : id(sel_zone) + 1;
+              id(sel_zone) = z;
+              id(dirty) = true;
+              char buf[96];
+              snprintf(buf, sizeof(buf), "{\"action\":\"select_room\",\"zone\":%d}", z);
+              id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - component.update: epaper
+
+  - platform: gpio
+    name: Dash Up
+    id: btn_up
+    internal: true
+    pin:
+      number: GPIO5
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      - timing:
+          - ON for at most 1s
+          - OFF for at most 1s
+          - ON for at most 1s
+          - OFF for at least 0.3s
+        then:
+          - lambda: |-
+              int z = id(sel_zone);
+              float t = id(z_tgt)[z] + 1.0f;
+              if (t < 5.0f) t = 5.0f;
+              if (t > 30.0f) t = 30.0f;
+              id(z_tgt)[z] = t;
+              id(dirty) = true;
+              char buf[128];
+              snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
+              id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - component.update: epaper
+      - timing:
+          - ON for at most 1s
+          - OFF for at least 0.5s
+        then:
+          - lambda: |-
+              int z = id(sel_zone);
+              float t = id(z_tgt)[z] + 0.5f;
+              if (t < 5.0f) t = 5.0f;
+              if (t > 30.0f) t = 30.0f;
+              id(z_tgt)[z] = t;
+              id(dirty) = true;
+              char buf[128];
+              snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
+              id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - component.update: epaper
+
+  - platform: gpio
+    name: Dash Down
+    id: btn_down
+    internal: true
+    pin:
+      number: GPIO14
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      - timing:
+          - ON for at most 1s
+          - OFF for at most 1s
+          - ON for at most 1s
+          - OFF for at least 0.3s
+        then:
+          - lambda: |-
+              int z = id(sel_zone);
+              float t = id(z_tgt)[z] - 1.0f;
+              if (t < 5.0f) t = 5.0f;
+              if (t > 30.0f) t = 30.0f;
+              id(z_tgt)[z] = t;
+              id(dirty) = true;
+              char buf[128];
+              snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
+              id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - component.update: epaper
+      - timing:
+          - ON for at most 1s
+          - OFF for at least 0.5s
+        then:
+          - lambda: |-
+              int z = id(sel_zone);
+              float t = id(z_tgt)[z] - 0.5f;
+              if (t < 5.0f) t = 5.0f;
+              if (t > 30.0f) t = 30.0f;
+              id(z_tgt)[z] = t;
+              id(dirty) = true;
+              char buf[128];
+              snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
+              id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - component.update: epaper
+
+  - platform: gpio
+    name: Dash Mode
+    id: btn_mode
+    internal: true
+    pin:
+      number: GPIO6
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on_off: 20ms
+    on_multi_click:
+      - timing:
+          - ON for at most 1s
+          - OFF for at most 1s
+          - ON for at most 1s
+          - OFF for at least 0.3s
+        then:
+          - lambda: |-
+              id(boiler_on) = !id(boiler_on);
+              id(dirty) = true;
+              char buf[96];
+              snprintf(buf, sizeof(buf), "{\"action\":\"boiler\",\"value\":\"%s\"}", id(boiler_on) ? "heat" : "off");
+              id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - component.update: epaper
+      - timing:
+          - ON for at most 1s
+          - OFF for at least 0.5s
+        then:
+          - lambda: |-
+              int z = id(sel_zone);
+              id(z_mode)[z] = (std::string(id(z_mode)[z]) == "heat") ? "off" : "heat";
+              id(dirty) = true;
+              char buf[128];
+              snprintf(buf, sizeof(buf), "{\"action\":\"set_mode\",\"zone\":%d,\"value\":\"%s\"}", z, id(z_mode)[z]);
+              id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - component.update: epaper
+
+display:
+  - platform: epaper_spi
+    id: epaper
+    model: Waveshare-7.5in-V2
+    update_interval: never
+    full_update_every: 20
+    dimensions:
+      width: 800
+      height: 480
+    rotation: 0
+    cs_pin: GPIO10
+    dc_pin: GPIO9
+    reset_pin: GPIO8
+    busy_pin:
+      number: GPIO7
+      inverted: true
+      mode: input
+    lambda: |-
+      it.strftime(10, 10, id(f_sm), Color::BLACK, "%a %d %b", id(my_time).now());
+      it.strftime(360, 0, id(f_xl), Color::BLACK, "%H:%M", id(my_time).now());
+      char hdr[32];
+      snprintf(hdr, sizeof(hdr), "OUT %.1f°C", id(e_outdoor));
+      it.print(650, 10, id(f_md), Color::BLACK, hdr);
+      it.line(10, 54, 790, 54, Color::BLACK);
+
+      for (int i = 0; i < 4; i++) {
+        int x = (i % 2) * 394 + 10;
+        int y = (i / 2) * 180 + 56;
+        int w = 386;
+        int h = 172;
+        bool sel = (i == id(sel_zone));
+        Color fg = Color::BLACK;
+        char tmp[32];
+        if (sel) {
+          it.filled_rectangle(x, y, w, h, Color::BLACK);
+          fg = Color::WHITE;
+        } else {
+          it.rectangle(x, y, w, h, Color::BLACK);
+        }
+        it.print(x + 12, y + 10, id(f_md), fg, id(z_names)[i]);
+        snprintf(tmp, sizeof(tmp), "%.1f°C", id(z_cur)[i]);
+        it.print(x + 12, y + 48, id(f_xl), fg, tmp);
+        snprintf(tmp, sizeof(tmp), "SET %.1f", id(z_tgt)[i]);
+        it.print(x + 240, y + 54, id(f_md), fg, tmp);
+        bool heat = std::string(id(z_mode)[i]) == "heat";
+        it.print(x + 12, y + 128, id(f_md), fg, heat ? "HEAT" : "OFF");
+        it.print(x + 240, y + 128, id(f_md), fg, id(z_act)[i] ? "ACTIVE" : "IDLE");
+      }
+
+      it.line(10, 424, 790, 424, Color::BLACK);
+      char foot[256];
+      snprintf(
+        foot,
+        sizeof(foot),
+        "BOILER %s | PV %.1f kW | BATT %d%% | GRID %.1f kW | EV %.1f kW",
+        id(boiler_on) ? "ON" : "OFF",
+        id(e_pv) / 1000.0f,
+        (int)(id(e_batt) * 100),
+        id(e_grid) / 1000.0f,
+        id(e_ev) / 1000.0f
+      );
+      it.print(10, 438, id(f_sm), Color::BLACK, foot);
+
+mqtt:
+  id: mqtt_client
+  broker: !substitution mqtt_broker
+  username: !substitution mqtt_username
+  password: !substitution mqtt_password
+  discover_ip: true
+  reboot_timeout: 0s
+
+  on_connect:
+    - lambda: id(dirty) = true;
+    - component.update: epaper
+
+  on_json_message:
+    - topic: "dash/zone/living"
+      then:
+        - lambda: |-
+            if (x.containsKey("cur")) id(z_cur)[0] = x["cur"].as<float>();
+            if (x.containsKey("tgt")) id(z_tgt)[0] = x["tgt"].as<float>();
+            if (x.containsKey("mode")) {
+              std::string m = x["mode"].as<const char*>();
+              id(z_mode)[0] = (m == "heat") ? "heat" : "off";
+            }
+            if (x.containsKey("act")) id(z_act)[0] = x["act"].as<bool>();
+            id(dirty) = true;
+
+    - topic: "dash/zone/bedroom"
+      then:
+        - lambda: |-
+            if (x.containsKey("cur")) id(z_cur)[1] = x["cur"].as<float>();
+            if (x.containsKey("tgt")) id(z_tgt)[1] = x["tgt"].as<float>();
+            if (x.containsKey("mode")) {
+              std::string m = x["mode"].as<const char*>();
+              id(z_mode)[1] = (m == "heat") ? "heat" : "off";
+            }
+            if (x.containsKey("act")) id(z_act)[1] = x["act"].as<bool>();
+            id(dirty) = true;
+
+    - topic: "dash/zone/kitchen"
+      then:
+        - lambda: |-
+            if (x.containsKey("cur")) id(z_cur)[2] = x["cur"].as<float>();
+            if (x.containsKey("tgt")) id(z_tgt)[2] = x["tgt"].as<float>();
+            if (x.containsKey("mode")) {
+              std::string m = x["mode"].as<const char*>();
+              id(z_mode)[2] = (m == "heat") ? "heat" : "off";
+            }
+            if (x.containsKey("act")) id(z_act)[2] = x["act"].as<bool>();
+            id(dirty) = true;
+
+    - topic: "dash/zone/office"
+      then:
+        - lambda: |-
+            if (x.containsKey("cur")) id(z_cur)[3] = x["cur"].as<float>();
+            if (x.containsKey("tgt")) id(z_tgt)[3] = x["tgt"].as<float>();
+            if (x.containsKey("mode")) {
+              std::string m = x["mode"].as<const char*>();
+              id(z_mode)[3] = (m == "heat") ? "heat" : "off";
+            }
+            if (x.containsKey("act")) id(z_act)[3] = x["act"].as<bool>();
+            id(dirty) = true;
+
+    - topic: "dash/energy"
+      then:
+        - lambda: |-
+            if (x.containsKey("pv")) id(e_pv) = x["pv"].as<float>();
+            if (x.containsKey("batt")) id(e_batt) = x["batt"].as<float>();
+            if (x.containsKey("grid")) id(e_grid) = x["grid"].as<float>();
+            if (x.containsKey("ev")) id(e_ev) = x["ev"].as<float>();
+            if (x.containsKey("boiler")) id(boiler_on) = x["boiler"].as<bool>();
+            if (x.containsKey("outdoor")) id(e_outdoor) = x["outdoor"].as<float>();
+            id(dirty) = true;
+
+    - topic: "dash/active"
+      then:
+        - lambda: |-
+            if (x.containsKey("zone")) {
+              int z = x["zone"].as<int>();
+              if (z >= 0 && z < 4) {
+                id(sel_zone) = z;
+                id(dirty) = true;
+              }
+            }
+
+interval:
+  - interval: 1s
+    then:
+      - if:
+          condition:
+            - lambda: return id(dirty);
+          then:
+            - lambda: id(dirty) = false;
+            - component.update: epaper
+  - interval: 60s
+    then:
+      - component.update: epaper

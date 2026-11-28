@@ -1,0 +1,342 @@
+input_select:
+  active_room:
+    name: Active Room
+    icon: mdi:thermometer
+    options:
+      - living
+      - bedroom
+      - kitchen
+      - office
+    initial: living
+
+sensor:
+  active_room_temp:
+    name: Active Room Temp
+    unique_id: dash_active_room_temp
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    value_template: >
+      {% set room = states('input_select.active_room') %}
+      {{ states('sensor.' ~ room ~ '_temp') | float(0) }}
+
+  dash_zone_living:
+    name: Dash Zone Living
+    unique_id: dash_zone_living
+    value_template: >
+      {% set t = states('sensor.living_temp') | float(0) %}
+      {% set tgt = state_attr('climate.living', 'temperature') | float(0) %}
+      {% set op = state_attr('climate.living', 'current_operation') | default('off') %}
+      {% set mode = 'off' if op == 'off' else 'heat' %}
+      {% set act = op == 'heat' %}
+      {{ {'cur': t, 'tgt': tgt, 'mode': mode, 'act': act} | tojson }}
+
+  dash_zone_bedroom:
+    name: Dash Zone Bedroom
+    unique_id: dash_zone_bedroom
+    value_template: >
+      {% set t = states('sensor.bedroom_temp') | float(0) %}
+      {% set tgt = state_attr('climate.bedroom', 'temperature') | float(0) %}
+      {% set op = state_attr('climate.bedroom', 'current_operation') | default('off') %}
+      {% set mode = 'off' if op == 'off' else 'heat' %}
+      {% set act = op == 'heat' %}
+      {{ {'cur': t, 'tgt': tgt, 'mode': mode, 'act': act} | tojson }}
+
+  dash_zone_kitchen:
+    name: Dash Zone Kitchen
+    unique_id: dash_zone_kitchen
+    value_template: >
+      {% set t = states('sensor.kitchen_temp') | float(0) %}
+      {% set tgt = state_attr('climate.kitchen', 'temperature') | float(0) %}
+      {% set op = state_attr('climate.kitchen', 'current_operation') | default('off') %}
+      {% set mode = 'off' if op == 'off' else 'heat' %}
+      {% set act = op == 'heat' %}
+      {{ {'cur': t, 'tgt': tgt, 'mode': mode, 'act': act} | tojson }}
+
+  dash_zone_office:
+    name: Dash Zone Office
+    unique_id: dash_zone_office
+    value_template: >
+      {% set t = states('sensor.office_temp') | float(0) %}
+      {% set tgt = state_attr('climate.office', 'temperature') | float(0) %}
+      {% set op = state_attr('climate.office', 'current_operation') | default('off') %}
+      {% set mode = 'off' if op == 'off' else 'heat' %}
+      {% set act = op == 'heat' %}
+      {{ {'cur': t, 'tgt': tgt, 'mode': mode, 'act': act} | tojson }}
+
+  dash_energy:
+    name: Dash Energy
+    unique_id: dash_energy
+    value_template: >
+      {% set b = states('sensor.battery_level') | float(0) %}
+      {{ {
+        'pv': states('sensor.pv_power') | float(0),
+        'batt': (b / 100.0 if b > 1.0 else b),
+        'grid': states('sensor.grid_power') | float(0),
+        'ev': states('sensor.ev_power') | float(0),
+        'boiler': is_state('switch.boiler_demand', 'on'),
+        'outdoor': states('sensor.outdoor_temp') | float(0)
+      } | tojson }}
+
+automation:
+  - id: dash_publish_zone_living
+    alias: Dash Publish Living Zone
+    mode: single
+    trigger:
+      - platform: homeassistant
+        event: start
+        id: start
+      - platform: state
+        entity_id: sensor.dash_zone_living
+        id: changed
+    action:
+      - if:
+          condition:
+            - trigger:
+                id: start
+          then:
+            - wait:
+                seconds: 10
+      - service: mqtt.publish
+        data:
+          topic: dash/zone/living
+          payload: "{{ states('sensor.dash_zone_living') }}"
+          retain: true
+
+  - id: dash_publish_zone_bedroom
+    alias: Dash Publish Bedroom Zone
+    mode: single
+    trigger:
+      - platform: homeassistant
+        event: start
+        id: start
+      - platform: state
+        entity_id: sensor.dash_zone_bedroom
+        id: changed
+    action:
+      - if:
+          condition:
+            - trigger:
+                id: start
+          then:
+            - wait:
+                seconds: 10
+      - service: mqtt.publish
+        data:
+          topic: dash/zone/bedroom
+          payload: "{{ states('sensor.dash_zone_bedroom') }}"
+          retain: true
+
+  - id: dash_publish_zone_kitchen
+    alias: Dash Publish Kitchen Zone
+    mode: single
+    trigger:
+      - platform: homeassistant
+        event: start
+        id: start
+      - platform: state
+        entity_id: sensor.dash_zone_kitchen
+        id: changed
+    action:
+      - if:
+          condition:
+            - trigger:
+                id: start
+          then:
+            - wait:
+                seconds: 10
+      - service: mqtt.publish
+        data:
+          topic: dash/zone/kitchen
+          payload: "{{ states('sensor.dash_zone_kitchen') }}"
+          retain: true
+
+  - id: dash_publish_zone_office
+    alias: Dash Publish Office Zone
+    mode: single
+    trigger:
+      - platform: homeassistant
+        event: start
+        id: start
+      - platform: state
+        entity_id: sensor.dash_zone_office
+        id: changed
+    action:
+      - if:
+          condition:
+            - trigger:
+                id: start
+          then:
+            - wait:
+                seconds: 10
+      - service: mqtt.publish
+        data:
+          topic: dash/zone/office
+          payload: "{{ states('sensor.dash_zone_office') }}"
+          retain: true
+
+  - id: dash_publish_energy
+    alias: Dash Publish Energy
+    mode: single
+    trigger:
+      - platform: homeassistant
+        event: start
+        id: start
+      - platform: state
+        entity_id: sensor.dash_energy
+        id: changed
+    action:
+      - if:
+          condition:
+            - trigger:
+                id: start
+          then:
+            - wait:
+                seconds: 10
+      - service: mqtt.publish
+        data:
+          topic: dash/energy
+          payload: "{{ states('sensor.dash_energy') }}"
+          retain: true
+
+  - id: dash_publish_active_room
+    alias: Dash Publish Active Room
+    mode: single
+    trigger:
+      - platform: homeassistant
+        event: start
+        id: start
+      - platform: state
+        entity_id: input_select.active_room
+        id: changed
+    action:
+      - if:
+          condition:
+            - trigger:
+                id: start
+          then:
+            - wait:
+                seconds: 5
+      - service: mqtt.publish
+        data:
+          topic: dash/active
+          payload: >
+            {% set zones = ['living', 'bedroom', 'kitchen', 'office'] %}
+            {{ {'zone': zones.index(states('input_select.active_room'))} | tojson }}
+          retain: true
+
+  - id: dash_sync_better_thermostat
+    alias: Dash Sync Better Thermostat
+    mode: single
+    trigger:
+      - platform: state
+        entity_id:
+          - climate.living
+          - climate.bedroom
+          - climate.kitchen
+          - climate.office
+          - input_select.active_room
+    action:
+      - variables:
+          room: "{{ states('input_select.active_room') }}"
+          op: "{{ state_attr('climate.' ~ room, 'current_operation') | default('off') }}"
+          tgt: "{{ state_attr('climate.' ~ room, 'temperature') | float(18) }}"
+      - if:
+          condition:
+            - template:
+                value_template: "{{ op == 'off' }}"
+          then:
+            - service: climate.set_hvac_mode
+              target:
+                entity_id: climate.boiler
+              data:
+                hvac_mode: off
+      - if:
+          condition:
+            - template:
+                value_template: "{{ op != 'off' }}"
+          then:
+            - service: climate.set_hvac_mode
+              target:
+                entity_id: climate.boiler
+              data:
+                hvac_mode: heat
+            - service: climate.set_temperature
+              target:
+                entity_id: climate.boiler
+              data:
+                temperature: "{{ tgt }}"
+
+  - id: dash_boiler_demand_to_real
+    alias: Dash Boiler Demand To Real Boiler
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: switch.boiler_demand
+    action:
+      - service: climate.set_hvac_mode
+        target:
+          entity_id: climate.real_boiler
+        data:
+          hvac_mode: "{{ 'heat' if is_state('switch.boiler_demand', 'on') else 'off' }}"
+
+  - id: dash_mqtt_commands
+    alias: Dash Handle MQTT Commands
+    mode: single
+    trigger:
+      - platform: mqtt
+        topic: dash/cmd
+    action:
+      - variables:
+          cmd: "{{ trigger.payload | from_json }}"
+      - if:
+          condition:
+            - template:
+                value_template: "{{ cmd.get('action') == 'select_room' }}"
+          then:
+            - service: input_select.select_option
+              target:
+                entity_id: input_select.active_room
+              data:
+                option: >
+                  {% set zones = ['living', 'bedroom', 'kitchen', 'office'] %}
+                  {% set i = cmd.get('zone', 0) | int %}
+                  {{ zones[i if 0 <= i < zones | length else 0] }}
+      - if:
+          condition:
+            - template:
+                value_template: "{{ cmd.get('action') == 'set_target' }}"
+          then:
+            - service: climate.set_temperature
+              target:
+                entity_id: >
+                  {% set zones = ['living', 'bedroom', 'kitchen', 'office'] %}
+                  {% set i = cmd.get('zone', 0) | int %}
+                  climate.{{ zones[i if 0 <= i < zones | length else 0] }}
+              data:
+                temperature: >
+                  {% set v = cmd.get('value', 18) | float(18) %}
+                  {{ ([v, 5.0] | max if v <= 30.0 else 30.0) | round(1) }}
+      - if:
+          condition:
+            - template:
+                value_template: "{{ cmd.get('action') == 'set_mode' }}"
+          then:
+            - service: climate.set_hvac_mode
+              target:
+                entity_id: >
+                  {% set zones = ['living', 'bedroom', 'kitchen', 'office'] %}
+                  {% set i = cmd.get('zone', 0) | int %}
+                  climate.{{ zones[i if 0 <= i < zones | length else 0] }}
+              data:
+                hvac_mode: "{{ 'heat' if cmd.get('value') == 'heat' else 'off' }}"
+      - if:
+          condition:
+            - template:
+                value_template: "{{ cmd.get('action') == 'boiler' }}"
+          then:
+            - service: climate.set_hvac_mode
+              target:
+                entity_id: climate.boiler
+              data:
+                hvac_mode: "{{ 'heat' if cmd.get('value') == 'heat' else 'off' }}"
