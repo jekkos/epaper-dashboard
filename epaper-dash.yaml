@@ -57,6 +57,15 @@ font:
     id: f_xl
     size: 54
 
+output:
+  - platform: ledc
+    pin: GPIO16
+    id: buzzer_pin
+
+buzzer:
+  - id: click
+    output: buzzer_pin
+
 time:
   - platform: homeassistant
     id: my_time
@@ -129,6 +138,10 @@ binary_sensor:
               char buf[96];
               snprintf(buf, sizeof(buf), "{\"action\":\"select_room\",\"zone\":%d}", z);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - buzzer.beep:
+              id: click
+              duration: 100ms
+              frequency: 2000Hz
           - component.update: epaper
 
   - platform: gpio
@@ -155,6 +168,10 @@ binary_sensor:
               char buf[96];
               snprintf(buf, sizeof(buf), "{\"action\":\"select_room\",\"zone\":%d}", z);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - buzzer.beep:
+              id: click
+              duration: 100ms
+              frequency: 2000Hz
           - component.update: epaper
 
   - platform: gpio
@@ -186,6 +203,10 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - buzzer.beep:
+              id: click
+              duration: 100ms
+              frequency: 2000Hz
           - component.update: epaper
       - timing:
           - ON for at most 1s
@@ -201,6 +222,10 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - buzzer.beep:
+              id: click
+              duration: 100ms
+              frequency: 2000Hz
           - component.update: epaper
 
   - platform: gpio
@@ -232,6 +257,10 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - buzzer.beep:
+              id: click
+              duration: 100ms
+              frequency: 2000Hz
           - component.update: epaper
       - timing:
           - ON for at most 1s
@@ -247,6 +276,10 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - buzzer.beep:
+              id: click
+              duration: 100ms
+              frequency: 2000Hz
           - component.update: epaper
 
   - platform: gpio
@@ -274,6 +307,10 @@ binary_sensor:
               char buf[64];
               snprintf(buf, sizeof(buf), "{\"action\":\"house\",\"value\":%s}", id(house_off) ? "true" : "false");
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - buzzer.beep:
+              id: click
+              duration: 100ms
+              frequency: 2000Hz
           - component.update: epaper
       - timing:
           - ON for at most 1s
@@ -286,6 +323,10 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_mode\",\"zone\":%d,\"value\":\"%s\"}", z, id(z_mode)[z]);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
+          - buzzer.beep:
+              id: click
+              duration: 100ms
+              frequency: 2000Hz
           - component.update: epaper
 
 display:
