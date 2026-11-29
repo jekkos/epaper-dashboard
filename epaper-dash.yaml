@@ -84,8 +84,9 @@ globals:
   - id: z_act
     type: bool[4]
     initial_value: "{false, false, false, false}"
-  - id: boiler_on
+  - id: house_off
     type: bool
+    restore_value: true
     initial_value: "false"
   - id: e_pv
     type: float
@@ -268,10 +269,10 @@ binary_sensor:
           - OFF for at least 0.3s
         then:
           - lambda: |-
-              id(boiler_on) = !id(boiler_on);
+              id(house_off) = !id(house_off);
               id(dirty) = true;
-              char buf[96];
-              snprintf(buf, sizeof(buf), "{\"action\":\"boiler\",\"value\":\"%s\"}", id(boiler_on) ? "heat" : "off");
+              char buf[64];
+              snprintf(buf, sizeof(buf), "{\"action\":\"house\",\"value\":%s}", id(house_off) ? "true" : "false");
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
           - component.update: epaper
       - timing:
@@ -308,7 +309,7 @@ display:
       it.strftime(10, 10, id(f_sm), Color::BLACK, "%a %d %b", id(my_time).now());
       it.strftime(360, 0, id(f_xl), Color::BLACK, "%H:%M", id(my_time).now());
       char hdr[32];
-      snprintf(hdr, sizeof(hdr), "OUT %.1f°C", id(e_outdoor));
+      snprintf(hdr, sizeof(hdr), "\u2600 OUT %.1f°C", id(e_outdoor));
       it.print(650, 10, id(f_md), Color::BLACK, hdr);
       it.line(10, 54, 790, 54, Color::BLACK);
 
@@ -318,22 +319,19 @@ display:
         int w = 386;
         int h = 172;
         bool sel = (i == id(sel_zone));
-        Color fg = Color::BLACK;
         char tmp[32];
+        it.rectangle(x, y, w, h, Color::BLACK);
         if (sel) {
-          it.filled_rectangle(x, y, w, h, Color::BLACK);
-          fg = Color::WHITE;
-        } else {
-          it.rectangle(x, y, w, h, Color::BLACK);
+          it.rectangle(x+2, y+2, w-4, h-4, Color::BLACK);
         }
-        it.print(x + 12, y + 10, id(f_md), fg, id(z_names)[i]);
+        it.print(x + 12, y + 10, id(f_md), Color::BLACK, id(z_names)[i]);
         snprintf(tmp, sizeof(tmp), "%.1f°C", id(z_cur)[i]);
-        it.print(x + 12, y + 48, id(f_xl), fg, tmp);
+        it.print(x + 12, y + 48, id(f_xl), Color::BLACK, tmp);
         snprintf(tmp, sizeof(tmp), "SET %.1f", id(z_tgt)[i]);
-        it.print(x + 240, y + 54, id(f_md), fg, tmp);
+        it.print(x + 240, y + 54, id(f_md), Color::BLACK, tmp);
         bool heat = std::string(id(z_mode)[i]) == "heat";
-        it.print(x + 12, y + 128, id(f_md), fg, heat ? "HEAT" : "OFF");
-        it.print(x + 240, y + 128, id(f_md), fg, id(z_act)[i] ? "ACTIVE" : "IDLE");
+        it.print(x + 12, y + 128, id(f_md), Color::BLACK, heat ? "\u2668" : "OFF");
+        it.print(x + 240, y + 128, id(f_md), Color::BLACK, id(z_act)[i] ? "\u25CF" : "\u25CB");
       }
 
       it.line(10, 424, 790, 424, Color::BLACK);
@@ -341,8 +339,8 @@ display:
       snprintf(
         foot,
         sizeof(foot),
-        "BOILER %s | PV %.1f kW | BATT %d%% | GRID %.1f kW | EV %.1f kW",
-        id(boiler_on) ? "ON" : "OFF",
+        "HOUSE %s   \u2600PV %.1fkW   \u25A7BATT %d%%   \u26A1GRID %.1fkW   EV %.1fkW",
+        id(house_off) ? "\u2298" : "\u25CF",
         id(e_pv) / 1000.0f,
         (int)(id(e_batt) * 100),
         id(e_grid) / 1000.0f,
@@ -418,7 +416,6 @@ mqtt:
             if (x.containsKey("batt")) id(e_batt) = x["batt"].as<float>();
             if (x.containsKey("grid")) id(e_grid) = x["grid"].as<float>();
             if (x.containsKey("ev")) id(e_ev) = x["ev"].as<float>();
-            if (x.containsKey("boiler")) id(boiler_on) = x["boiler"].as<bool>();
             if (x.containsKey("outdoor")) id(e_outdoor) = x["outdoor"].as<float>();
             id(dirty) = true;
 
@@ -431,6 +428,14 @@ mqtt:
                 id(sel_zone) = z;
                 id(dirty) = true;
               }
+            }
+
+    - topic: "dash/house"
+      then:
+        - lambda: |-
+            if (x.containsKey("value")) {
+              id(house_off) = x["value"].as<bool>();
+              id(dirty) = true;
             }
 
 interval:

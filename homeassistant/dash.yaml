@@ -330,13 +330,66 @@ automation:
                   climate.{{ zones[i if 0 <= i < zones | length else 0] }}
               data:
                 hvac_mode: "{{ 'heat' if cmd.get('value') == 'heat' else 'off' }}"
+
       - if:
           condition:
             - template:
-                value_template: "{{ cmd.get('action') == 'boiler' }}"
+                value_template: "{{ cmd.get('action') == 'house' }}"
           then:
-            - service: climate.set_hvac_mode
-              target:
-                entity_id: climate.boiler
-              data:
-                hvac_mode: "{{ 'heat' if cmd.get('value') == 'heat' else 'off' }}"
+            - variables:
+                house_on: "{{ cmd.get('value') == false }}"
+            - choose:
+                - conditions:
+                    - condition: template
+                      value_template: "{{ not house_on }}"
+                  sequence:
+                    # House OFF — set active room first so sync sees it off
+                    - variables:
+                        active: "{{ states('input_select.active_room') }}"
+                    - service: climate.set_hvac_mode
+                      target:
+                        entity_id: climate.{{ active }}
+                      data:
+                        hvac_mode: off
+                    - service: climate.set_hvac_mode
+                      target:
+                        entity_id: climate.living
+                      data:
+                        hvac_mode: off
+                    - service: climate.set_hvac_mode
+                      target:
+                        entity_id: climate.bedroom
+                      data:
+                        hvac_mode: off
+                    - service: climate.set_hvac_mode
+                      target:
+                        entity_id: climate.kitchen
+                      data:
+                        hvac_mode: off
+                    - service: climate.set_hvac_mode
+                      target:
+                        entity_id: climate.office
+                      data:
+                        hvac_mode: off
+                    - service: climate.set_hvac_mode
+                      target:
+                        entity_id: climate.boiler
+                      data:
+                        hvac_mode: off
+                - conditions:
+                    - condition: template
+                      value_template: "{{ house_on }}"
+                  sequence:
+                    # House ON — set active room first, then BT
+                    - variables:
+                        active: "{{ states('input_select.active_room') }}"
+                    - service: climate.set_hvac_mode
+                      target:
+                        entity_id: climate.{{ active }}
+                      data:
+                        hvac_mode: heat
+                    - service: climate.set_hvac_mode
+                      target:
+                        entity_id: climate.boiler
+                      data:
+                        hvac_mode: heat

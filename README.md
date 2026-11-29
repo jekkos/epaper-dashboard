@@ -27,23 +27,28 @@ Home Assistant, including the Better Thermostat integration.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────┐
-│  TUE 27 NOV                       14:32                               OUT 5.4° │
-├───────────────────────────────────────────────┬──────────────────────────────┤
-│  LIVING ROOM                ● ACTIVE    HEAT  │   BEDROOM                 OFF │
-│  19.2°                                             │   18.4°                        │
-│  SET 21.0                                            │   SET 19.0                       │
-├───────────────────────────────────────────────┼──────────────────────────────┤
-│  KITCHEN                              HEAT    │   OFFICE                  OFF │
-│  20.1°                                             │   23.5°                        │
-│  SET 21.5                                            │   SET 22.0                       │
-├───────────────────────────────────────────────┴──────────────────────────────┤
-│  BOILER ON   PV 3.2 kW   BATT ▮▮▮▮▮▮▮▯ 78%   GRID +1.1 kW   EV 7.4 kW       │
+│  TUE 27 NOV                     14:32        OUT 5.4°                      │
+├──────────────────────────────────────┬─────────────────────────────────────┤
+│  ╱ LIVING ROOM                       │  ╱ BEDROOM                           │
+│      19.2°C                          │      18.4°C                          │
+│  SET 21.0                            │  SET 19.0                            │
+│      ♨        ●                      │      ♨        ○                      │
+├──────────────────────────────────────┼─────────────────────────────────────┤
+│  ╱ KITCHEN                           │  ╱ OFFICE                            │
+│      20.1°C                          │      23.5°C                          │
+│  SET 21.5                            │  SET 22.0                            │
+│      ♨        ●                      │      ♨        ○                      │
+├─────────────────────────────────────────────────────────────────────────────┤
+│  HOUSE ●   ☀PV 3.2kW   ▨BATT 78%   ⚡GRID +1.1kW   EV 7.4kW                │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Selected/active zone = **inverted card** (black background, white text).
+- Selected zone is marked with an **inner border** (double-outline) — keeps every
+  card white so partial refresh works cleanly without ghosting.
+- Icons used: `♨` (heating), `●`/`○` (active/idle), `☀` (PV), `▨` (battery),
+  `⚡` (grid) — all single characters so they swap cleanly in partial refresh.
 - Design rules: pure black on white, no grays (ghosting). Hierarchy via font
-  size and 1px hairlines, not color. Filled square = zone actively heating.
+  size and 1px hairlines, not color or fills.
 - Adding zones later: extend the vectors + HA maps; 6 zones fit a 3x2 grid.
 
 ## Buttons
@@ -54,7 +59,7 @@ Home Assistant, including the Better Thermostat integration.
 | ▲ | 1 / 2 | setpoint +0.5 / +1.0 °C for active room (clamped 5–30) |
 | ▼ | 1 / 2 | setpoint −0.5 / −1.0 °C |
 | MODE | 1 | active room on/off (TRV level) |
-| MODE | 2 | **boiler on/off** (whole house, Better Thermostat level) |
+| MODE | 2 | **house on/off** — global override, stops all heating |
 
 Double taps are handled with `binary_sensor.on_multi_click`.
 
@@ -66,14 +71,15 @@ Tablet → HA, topic `dash/cmd`:
 {"action":"select_room","zone":0}
 {"action":"set_target","zone":0,"value":21.5}
 {"action":"set_mode","zone":0,"value":"heat"}      // or "off"
-{"action":"boiler","value":"heat"}                 // or "off"
+{"action":"house","value":true}                    // or false (house on/off)
 ```
 
 HA → tablet:
 
 - `dash/zone/<living|bedroom|kitchen|office>`: `{"cur":19.2,"tgt":21,"mode":"heat","act":true}`
-- `dash/energy`: `{"pv":3200,"batt":0.78,"grid":1100,"ev":7400,"boiler":true,"outdoor":5.4}`
+- `dash/energy`: `{"pv":3200,"batt":0.78,"grid":1100,"ev":7400,"outdoor":5.4}`
 - `dash/active`: `{"zone":0}` — tells the tablet which room is currently selected in HA
+- `dash/house`: `{"value":true|false}` — tells the tablet the house on/off state
 
 The tablet updates its own state optimistically on button press and waits for
 HA to re-publish to confirm.
@@ -89,31 +95,32 @@ Display uses `update_interval: never`; all refreshes are event-driven via `compo
 
 ## Better Thermostat integration
 
-The tablet does **not** know about Better Thermostat or the boiler. The extra
-automation you suspected is exactly the right shape:
+The tablet is a **dumb remote**: it shows state and publishes commands.
+Better Thermostat owns all boiler logic. The tablet can also send a **house
+on/off override** (MODE double-tap) that forces the entire house off.
 
 ```
  e-paper (dumb remote)
-   │ MQTT dash/cmd                ▲ MQTT dash/zone/*, dash/energy
-   ▼                              │
- Home Assistant
-   ├─ input_select.active_room ◀── "select_room"
-   │        │
-   │        ▼
-   │  sensor.active_room_temp (template sensor, follows input_select)
-   │        │  room_sensor
-   │        ▼
-   │  climate.boiler  (Better Thermostat)
-   │        │  heat source = switch.boiler_demand (plain switch, NOT the boiler)
-   │        ▼
-   │  switch.boiler_demand
-   │        │  "Boiler actuate" automation
-   │        ▼
-   └─▶ climate.real_boiler   (actual boiler, single writer = that automation)
+    │ MQTT dash/cmd                ▲ MQTT dash/zone/*, dash/energy, dash/house
+    ▼                              │
+  Home Assistant
+    ├─ input_select.active_room ◀── "select_room" / "house"
+    │        │
+    │        ▼
+    │  sensor.active_room_temp (template sensor, follows input_select)
+    │        │  room_sensor
+    │        ▼
+    │  climate.boiler  (Better Thermostat)
+    │        │  heat source = switch.boiler_demand (plain switch)
+    │        ▼
+    │  switch.boiler_demand
+    │        │  "Boiler actuate" automation
+    │        ▼
+    └─▶ climate.real_boiler   (actual boiler, single writer = that automation)
 
- Room level (per TRV):
-   climate.living / climate.bedroom / ... hold the setpoints and drive valves;
-   "set_target" / "set_mode" go to these entities.
+  Room level (per TRV):
+    climate.living / climate.bedroom / ... hold the setpoints and drive valves;
+    "set_target" / "set_mode" go to these entities.
 ```
 
 Rules:
@@ -124,15 +131,15 @@ Rules:
    no reconfiguration.
 2. **The real boiler entity is not part of the BT config.** BT drives a plain
    switch (`switch.boiler_demand`); one automation translates that into the
-   real boiler command. This is the "use an automation, don't include the
-   boiler entity" advice: it keeps one writer for the boiler and gives you a
+   real boiler command. This keeps one writer for the boiler and gives you a
    single place to add guards (min run time, DHW priority, etc.).
 3. **Sync automation** keeps BT in lockstep with the active room:
    - active room `heat` → BT `heat` + BT target = that room's setpoint
    - active room `off` → BT off (boiler off)
    - active room changed → re-sync to the new room
 4. Room on/off (MODE single tap) is TRV-level: it closes that room's valve.
-   Boiler on/off (MODE double tap) is the whole-house override.
+   House on/off (MODE double tap) is the whole-house override — forces BT off
+   and all rooms to `off`. Restoring normal operation requires toggling it off.
 5. "Drive the boiler to get the active room to temperature" is BT's own job:
    it compares `sensor.active_room_temp` against the target with hysteresis
    and min on/off times. Nothing extra needed there.
