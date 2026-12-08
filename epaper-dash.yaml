@@ -134,7 +134,6 @@ binary_sensor:
           - lambda: |-
               int z = id(sel_zone) == 0 ? 3 : id(sel_zone) - 1;
               id(sel_zone) = z;
-              id(dirty) = true;
               char buf[96];
               snprintf(buf, sizeof(buf), "{\"action\":\"select_room\",\"zone\":%d}", z);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
@@ -164,7 +163,6 @@ binary_sensor:
           - lambda: |-
               int z = id(sel_zone) == 3 ? 0 : id(sel_zone) + 1;
               id(sel_zone) = z;
-              id(dirty) = true;
               char buf[96];
               snprintf(buf, sizeof(buf), "{\"action\":\"select_room\",\"zone\":%d}", z);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
@@ -199,7 +197,6 @@ binary_sensor:
               if (t < 5.0f) t = 5.0f;
               if (t > 30.0f) t = 30.0f;
               id(z_tgt)[z] = t;
-              id(dirty) = true;
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
@@ -218,7 +215,6 @@ binary_sensor:
               if (t < 5.0f) t = 5.0f;
               if (t > 30.0f) t = 30.0f;
               id(z_tgt)[z] = t;
-              id(dirty) = true;
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
@@ -253,7 +249,6 @@ binary_sensor:
               if (t < 5.0f) t = 5.0f;
               if (t > 30.0f) t = 30.0f;
               id(z_tgt)[z] = t;
-              id(dirty) = true;
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
@@ -272,7 +267,6 @@ binary_sensor:
               if (t < 5.0f) t = 5.0f;
               if (t > 30.0f) t = 30.0f;
               id(z_tgt)[z] = t;
-              id(dirty) = true;
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
@@ -303,7 +297,6 @@ binary_sensor:
         then:
           - lambda: |-
               id(house_off) = !id(house_off);
-              id(dirty) = true;
               char buf[64];
               snprintf(buf, sizeof(buf), "{\"action\":\"house\",\"value\":%s}", id(house_off) ? "true" : "false");
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
@@ -319,7 +312,6 @@ binary_sensor:
           - lambda: |-
               int z = id(sel_zone);
               id(z_mode)[z] = (std::string(id(z_mode)[z]) == "heat") ? "off" : "heat";
-              id(dirty) = true;
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_mode\",\"zone\":%d,\"value\":\"%s\"}", z, id(z_mode)[z]);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
@@ -405,60 +397,131 @@ mqtt:
     - topic: "dash/zone/living"
       then:
         - lambda: |-
-            if (x.containsKey("cur")) id(z_cur)[0] = x["cur"].as<float>();
-            if (x.containsKey("tgt")) id(z_tgt)[0] = x["tgt"].as<float>();
+            if (x.containsKey("cur")) {
+              float v = x["cur"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(z_cur)[0] * 10.0f)) id(dirty) = true;
+              id(z_cur)[0] = v;
+            }
+            if (x.containsKey("tgt")) {
+              float v = x["tgt"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(z_tgt)[0] * 10.0f)) id(dirty) = true;
+              id(z_tgt)[0] = v;
+            }
             if (x.containsKey("mode")) {
               std::string m = x["mode"].as<const char*>();
-              id(z_mode)[0] = (m == "heat") ? "heat" : "off";
+              const char* nm = (m == "heat") ? "heat" : "off";
+              if (std::string(id(z_mode)[0]) != std::string(nm)) id(dirty) = true;
+              id(z_mode)[0] = nm;
             }
-            if (x.containsKey("act")) id(z_act)[0] = x["act"].as<bool>();
-            id(dirty) = true;
+            if (x.containsKey("act")) {
+              bool v = x["act"].as<bool>();
+              if (v != id(z_act)[0]) id(dirty) = true;
+              id(z_act)[0] = v;
+            }
 
     - topic: "dash/zone/bedroom"
       then:
         - lambda: |-
-            if (x.containsKey("cur")) id(z_cur)[1] = x["cur"].as<float>();
-            if (x.containsKey("tgt")) id(z_tgt)[1] = x["tgt"].as<float>();
+            if (x.containsKey("cur")) {
+              float v = x["cur"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(z_cur)[1] * 10.0f)) id(dirty) = true;
+              id(z_cur)[1] = v;
+            }
+            if (x.containsKey("tgt")) {
+              float v = x["tgt"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(z_tgt)[1] * 10.0f)) id(dirty) = true;
+              id(z_tgt)[1] = v;
+            }
             if (x.containsKey("mode")) {
               std::string m = x["mode"].as<const char*>();
-              id(z_mode)[1] = (m == "heat") ? "heat" : "off";
+              const char* nm = (m == "heat") ? "heat" : "off";
+              if (std::string(id(z_mode)[1]) != std::string(nm)) id(dirty) = true;
+              id(z_mode)[1] = nm;
             }
-            if (x.containsKey("act")) id(z_act)[1] = x["act"].as<bool>();
-            id(dirty) = true;
+            if (x.containsKey("act")) {
+              bool v = x["act"].as<bool>();
+              if (v != id(z_act)[1]) id(dirty) = true;
+              id(z_act)[1] = v;
+            }
 
     - topic: "dash/zone/kitchen"
       then:
         - lambda: |-
-            if (x.containsKey("cur")) id(z_cur)[2] = x["cur"].as<float>();
-            if (x.containsKey("tgt")) id(z_tgt)[2] = x["tgt"].as<float>();
+            if (x.containsKey("cur")) {
+              float v = x["cur"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(z_cur)[2] * 10.0f)) id(dirty) = true;
+              id(z_cur)[2] = v;
+            }
+            if (x.containsKey("tgt")) {
+              float v = x["tgt"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(z_tgt)[2] * 10.0f)) id(dirty) = true;
+              id(z_tgt)[2] = v;
+            }
             if (x.containsKey("mode")) {
               std::string m = x["mode"].as<const char*>();
-              id(z_mode)[2] = (m == "heat") ? "heat" : "off";
+              const char* nm = (m == "heat") ? "heat" : "off";
+              if (std::string(id(z_mode)[2]) != std::string(nm)) id(dirty) = true;
+              id(z_mode)[2] = nm;
             }
-            if (x.containsKey("act")) id(z_act)[2] = x["act"].as<bool>();
-            id(dirty) = true;
+            if (x.containsKey("act")) {
+              bool v = x["act"].as<bool>();
+              if (v != id(z_act)[2]) id(dirty) = true;
+              id(z_act)[2] = v;
+            }
 
     - topic: "dash/zone/office"
       then:
         - lambda: |-
-            if (x.containsKey("cur")) id(z_cur)[3] = x["cur"].as<float>();
-            if (x.containsKey("tgt")) id(z_tgt)[3] = x["tgt"].as<float>();
+            if (x.containsKey("cur")) {
+              float v = x["cur"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(z_cur)[3] * 10.0f)) id(dirty) = true;
+              id(z_cur)[3] = v;
+            }
+            if (x.containsKey("tgt")) {
+              float v = x["tgt"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(z_tgt)[3] * 10.0f)) id(dirty) = true;
+              id(z_tgt)[3] = v;
+            }
             if (x.containsKey("mode")) {
               std::string m = x["mode"].as<const char*>();
-              id(z_mode)[3] = (m == "heat") ? "heat" : "off";
+              const char* nm = (m == "heat") ? "heat" : "off";
+              if (std::string(id(z_mode)[3]) != std::string(nm)) id(dirty) = true;
+              id(z_mode)[3] = nm;
             }
-            if (x.containsKey("act")) id(z_act)[3] = x["act"].as<bool>();
-            id(dirty) = true;
+            if (x.containsKey("act")) {
+              bool v = x["act"].as<bool>();
+              if (v != id(z_act)[3]) id(dirty) = true;
+              id(z_act)[3] = v;
+            }
 
     - topic: "dash/energy"
       then:
         - lambda: |-
-            if (x.containsKey("pv")) id(e_pv) = x["pv"].as<float>();
-            if (x.containsKey("batt")) id(e_batt) = x["batt"].as<float>();
-            if (x.containsKey("grid")) id(e_grid) = x["grid"].as<float>();
-            if (x.containsKey("ev")) id(e_ev) = x["ev"].as<float>();
-            if (x.containsKey("outdoor")) id(e_outdoor) = x["outdoor"].as<float>();
-            id(dirty) = true;
+            if (x.containsKey("pv")) {
+              float v = x["pv"].as<float>();
+              if (roundf(v / 100.0f) != roundf(id(e_pv) / 100.0f)) id(dirty) = true;
+              id(e_pv) = v;
+            }
+            if (x.containsKey("batt")) {
+              float v = x["batt"].as<float>();
+              if ((int)(v * 100.0f) != (int)(id(e_batt) * 100.0f)) id(dirty) = true;
+              id(e_batt) = v;
+            }
+            if (x.containsKey("grid")) {
+              float v = x["grid"].as<float>();
+              if (roundf(v / 100.0f) != roundf(id(e_grid) / 100.0f)) id(dirty) = true;
+              id(e_grid) = v;
+            }
+            if (x.containsKey("ev")) {
+              float v = x["ev"].as<float>();
+              if (roundf(v / 100.0f) != roundf(id(e_ev) / 100.0f)) id(dirty) = true;
+              id(e_ev) = v;
+            }
+            if (x.containsKey("outdoor")) {
+              float v = x["outdoor"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(e_outdoor) * 10.0f)) id(dirty) = true;
+              id(e_outdoor) = v;
+            }
 
     - topic: "dash/active"
       then:
