@@ -102,6 +102,12 @@ globals:
   - id: e_outdoor
     type: float
     initial_value: "0.0f"
+  - id: last_seen_zone
+    type: uint32_t[4]
+    initial_value: "{0, 0, 0, 0}"
+  - id: last_seen_energy
+    type: uint32_t
+    initial_value: "0"
 
 binary_sensor:
   - platform: gpio
@@ -348,27 +354,40 @@ display:
           it.rectangle(x+2, y+2, w-4, h-4, Color::BLACK);
         }
         it.print(x + 12, y + 10, id(f_md), Color::BLACK, id(z_names)[i]);
-        snprintf(tmp, sizeof(tmp), "%.1f°C", id(z_cur)[i]);
-        it.print(x + 12, y + 48, id(f_xl), Color::BLACK, tmp);
-        snprintf(tmp, sizeof(tmp), "SET %.1f", id(z_tgt)[i]);
-        it.print(x + 240, y + 54, id(f_md), Color::BLACK, tmp);
-        bool heat = std::string(id(z_mode)[i]) == "heat";
-        it.print(x + 12, y + 128, id(f_md), Color::BLACK, heat ? "\u2668" : "OFF");
-        it.print(x + 240, y + 128, id(f_md), Color::BLACK, id(z_act)[i] ? "\u25CF" : "\u25CB");
+        bool zstale = (id(last_seen_zone)[i] == 0) || (millis() - id(last_seen_zone)[i] > 600000UL);
+        if (zstale) {
+          it.print(x + 12, y + 48, id(f_xl), Color::BLACK, "--.-°C");
+          it.print(x + 240, y + 54, id(f_md), Color::BLACK, "\u26A0");
+          it.print(x + 12, y + 128, id(f_md), Color::BLACK, "?");
+          it.print(x + 240, y + 128, id(f_md), Color::BLACK, "?");
+        } else {
+          snprintf(tmp, sizeof(tmp), "%.1f°C", id(z_cur)[i]);
+          it.print(x + 12, y + 48, id(f_xl), Color::BLACK, tmp);
+          snprintf(tmp, sizeof(tmp), "SET %.1f", id(z_tgt)[i]);
+          it.print(x + 240, y + 54, id(f_md), Color::BLACK, tmp);
+          bool heat = std::string(id(z_mode)[i]) == "heat";
+          it.print(x + 12, y + 128, id(f_md), Color::BLACK, heat ? "\u2668" : "OFF");
+          it.print(x + 240, y + 128, id(f_md), Color::BLACK, id(z_act)[i] ? "\u25CF" : "\u25CB");
+        }
       }
 
       it.line(10, 424, 790, 424, Color::BLACK);
       char foot[256];
-      snprintf(
-        foot,
-        sizeof(foot),
-        "HOUSE %s   \u2600PV %.1fkW   \u25A7BATT %d%%   \u26A1GRID %.1fkW   EV %.1fkW",
-        id(house_off) ? "\u2298" : "\u25CF",
-        id(e_pv) / 1000.0f,
-        (int)(id(e_batt) * 100),
-        id(e_grid) / 1000.0f,
-        id(e_ev) / 1000.0f
-      );
+      bool estale = (id(last_seen_energy) == 0) || (millis() - id(last_seen_energy) > 600000UL);
+      if (estale) {
+        snprintf(foot, sizeof(foot), "HOUSE %s   \u26A0 ENERGY STALE", id(house_off) ? "\u2298" : "\u25CF");
+      } else {
+        snprintf(
+          foot,
+          sizeof(foot),
+          "HOUSE %s   \u2600PV %.1fkW   \u25A7BATT %d%%   \u26A1GRID %.1fkW   EV %.1fkW",
+          id(house_off) ? "\u2298" : "\u25CF",
+          id(e_pv) / 1000.0f,
+          (int)(id(e_batt) * 100),
+          id(e_grid) / 1000.0f,
+          id(e_ev) / 1000.0f
+        );
+      }
       it.print(10, 438, id(f_sm), Color::BLACK, foot);
 
 mqtt:
@@ -408,6 +427,7 @@ mqtt:
               if (v != id(z_act)[0]) id(dirty) = true;
               id(z_act)[0] = v;
             }
+            id(last_seen_zone)[0] = millis();
 
     - topic: "dash/zone/bedroom"
       then:
@@ -433,6 +453,7 @@ mqtt:
               if (v != id(z_act)[1]) id(dirty) = true;
               id(z_act)[1] = v;
             }
+            id(last_seen_zone)[1] = millis();
 
     - topic: "dash/zone/kitchen"
       then:
@@ -458,6 +479,7 @@ mqtt:
               if (v != id(z_act)[2]) id(dirty) = true;
               id(z_act)[2] = v;
             }
+            id(last_seen_zone)[2] = millis();
 
     - topic: "dash/zone/office"
       then:
@@ -483,6 +505,7 @@ mqtt:
               if (v != id(z_act)[3]) id(dirty) = true;
               id(z_act)[3] = v;
             }
+            id(last_seen_zone)[3] = millis();
 
     - topic: "dash/energy"
       then:
@@ -512,6 +535,7 @@ mqtt:
               if (roundf(v * 10.0f) != roundf(id(e_outdoor) * 10.0f)) id(dirty) = true;
               id(e_outdoor) = v;
             }
+            id(last_seen_energy) = millis();
 
     - topic: "dash/active"
       then:
