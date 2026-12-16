@@ -3,12 +3,9 @@ esphome:
   friendly_name: E-Paper Dash
 
 esp32:
-  board: esp32-s3-devkitc-1
+  board: esp32-devkitc
   framework:
     type: arduino
-
-psram:
-  mode: opio
 
 wifi:
   ssid: !secret wifi_ssid
@@ -32,8 +29,8 @@ api:
 
 spi:
   id: epaper_spi
-  clk_pin: GPIO12
-  mosi_pin: GPIO11
+  clk_pin: GPIO13
+  mosi_pin: GPIO14
   frequency: 10MHz
 
 font:
@@ -49,7 +46,7 @@ font:
 
 output:
   - platform: ledc
-    pin: GPIO16
+    pin: GPIO23
     id: buzzer_pin
 
 buzzer:
@@ -144,7 +141,7 @@ binary_sensor:
     id: btn_right
     internal: true
     pin:
-      number: GPIO13
+      number: GPIO18
       mode:
         input: true
         pullup: true
@@ -173,7 +170,7 @@ binary_sensor:
     id: btn_up
     internal: true
     pin:
-      number: GPIO5
+      number: GPIO16
       mode:
         input: true
         pullup: true
@@ -225,7 +222,7 @@ binary_sensor:
     id: btn_down
     internal: true
     pin:
-      number: GPIO14
+      number: GPIO19
       mode:
         input: true
         pullup: true
@@ -277,7 +274,7 @@ binary_sensor:
     id: btn_mode
     internal: true
     pin:
-      number: GPIO6
+      number: GPIO17
       mode:
         input: true
         pullup: true
@@ -327,11 +324,11 @@ display:
       width: 800
       height: 480
     rotation: 0
-    cs_pin: GPIO10
-    dc_pin: GPIO9
-    reset_pin: GPIO8
+    cs_pin: GPIO15
+    dc_pin: GPIO27
+    reset_pin: GPIO26
     busy_pin:
-      number: GPIO7
+      number: GPIO25
       inverted: true
       mode: input
     lambda: |-
