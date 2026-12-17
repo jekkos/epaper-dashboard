@@ -68,7 +68,7 @@ globals:
     initial_value: "false"
   - id: z_names
     type: const char*[4]
-    initial_value: '{"LIVING", "BEDROOM", "KITCHEN", "OFFICE"}'
+    initial_value: '{"LIVING", "OFFICE", "BATHROOM", "HIVE"}'
   - id: z_cur
     type: float[4]
     initial_value: "{0.0f, 0.0f, 0.0f, 0.0f}"
@@ -92,6 +92,9 @@ globals:
     type: float
     initial_value: "0.0f"
   - id: e_grid
+    type: float
+    initial_value: "0.0f"
+  - id: e_peak
     type: float
     initial_value: "0.0f"
   - id: e_ev
@@ -328,9 +331,6 @@ display:
     lambda: |-
       it.strftime(10, 10, id(f_sm), Color::BLACK, "%a %d %b", id(my_time).now());
       it.strftime(360, 0, id(f_xl), Color::BLACK, "%H:%M", id(my_time).now());
-      char hdr[32];
-      snprintf(hdr, sizeof(hdr), "\u2600 OUT %.1f°C", id(e_outdoor));
-      it.print(650, 10, id(f_md), Color::BLACK, hdr);
       it.line(10, 54, 790, 54, Color::BLACK);
 
       for (int i = 0; i < 4; i++) {
@@ -371,12 +371,10 @@ display:
         snprintf(
           foot,
           sizeof(foot),
-          "HOUSE %s   \u2600PV %.1fkW   \u25A7BATT %d%%   \u26A1GRID %.1fkW   EV %.1fkW",
+          "HOUSE %s   \u26A1GRID %.0fW   \u25B2PEAK %.1fkW",
           id(house_off) ? "\u2298" : "\u25CF",
-          id(e_pv) / 1000.0f,
-          (int)(id(e_batt) * 100),
-          id(e_grid) / 1000.0f,
-          id(e_ev) / 1000.0f
+          id(e_grid),
+          id(e_peak)
         );
       }
       it.print(10, 438, id(f_sm), Color::BLACK, foot);
@@ -420,7 +418,7 @@ mqtt:
             }
             id(last_seen_zone)[0] = millis();
 
-    - topic: "dash/zone/bedroom"
+    - topic: "dash/zone/office"
       then:
         - lambda: |-
             if (x.containsKey("cur")) {
@@ -446,7 +444,7 @@ mqtt:
             }
             id(last_seen_zone)[1] = millis();
 
-    - topic: "dash/zone/kitchen"
+    - topic: "dash/zone/bathroom"
       then:
         - lambda: |-
             if (x.containsKey("cur")) {
@@ -472,7 +470,7 @@ mqtt:
             }
             id(last_seen_zone)[2] = millis();
 
-    - topic: "dash/zone/office"
+    - topic: "dash/zone/hive"
       then:
         - lambda: |-
             if (x.containsKey("cur")) {
@@ -515,6 +513,11 @@ mqtt:
               float v = x["grid"].as<float>();
               if (roundf(v / 100.0f) != roundf(id(e_grid) / 100.0f)) id(dirty) = true;
               id(e_grid) = v;
+            }
+            if (x.containsKey("peak")) {
+              float v = x["peak"].as<float>();
+              if (roundf(v * 10.0f) != roundf(id(e_peak) * 10.0f)) id(dirty) = true;
+              id(e_peak) = v;
             }
             if (x.containsKey("ev")) {
               float v = x["ev"].as<float>();
