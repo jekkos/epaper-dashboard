@@ -3,7 +3,7 @@ esphome:
   friendly_name: E-Paper Dash
 
 esp32:
-  board: esp32-devkitc
+  board: nodemcu-32s
   framework:
     type: arduino
 
@@ -13,10 +13,10 @@ wifi:
   ap:
     ssid: !secret ap_ssid
     password: !secret ap_password
-  fast_reconnect: true
+  fast_connect: true
 
 logger:
-  level: INFO
+  level: DEBUG
   logs:
     mqtt: DEBUG
     display: DEBUG
@@ -27,11 +27,12 @@ ota:
 
 api:
 
+captive_portal:
+
 spi:
-  id: epaper_spi
+  id: epd_spi
   clk_pin: GPIO13
   mosi_pin: GPIO14
-  frequency: 10MHz
 
 font:
   - file: "ttf/DejaVuSans.ttf"
@@ -49,7 +50,7 @@ output:
     pin: GPIO23
     id: buzzer_pin
 
-buzzer:
+rtttl:
   - id: click
     output: buzzer_pin
 
@@ -67,7 +68,7 @@ globals:
     initial_value: "false"
   - id: z_names
     type: const char*[4]
-    initial_value: "{'LIVING', 'BEDROOM', 'KITCHEN', 'OFFICE'}"
+    initial_value: '{"LIVING", "BEDROOM", "KITCHEN", "OFFICE"}'
   - id: z_cur
     type: float[4]
     initial_value: "{0.0f, 0.0f, 0.0f, 0.0f}"
@@ -76,7 +77,7 @@ globals:
     initial_value: "{18.0f, 18.0f, 18.0f, 18.0f}"
   - id: z_mode
     type: const char*[4]
-    initial_value: "{'off', 'off', 'off', 'off'}"
+    initial_value: '{"off", "off", "off", "off"}'
   - id: z_act
     type: bool[4]
     initial_value: "{false, false, false, false}"
@@ -130,10 +131,9 @@ binary_sensor:
               char buf[96];
               snprintf(buf, sizeof(buf), "{\"action\":\"select_room\",\"zone\":%d}", z);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
-          - buzzer.beep:
+          - rtttl.play:
               id: click
-              duration: 100ms
-              frequency: 2000Hz
+              rtttl: "click:d=16:o=6:b=150:b"
           - component.update: epaper
 
   - platform: gpio
@@ -159,10 +159,9 @@ binary_sensor:
               char buf[96];
               snprintf(buf, sizeof(buf), "{\"action\":\"select_room\",\"zone\":%d}", z);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
-          - buzzer.beep:
+          - rtttl.play:
               id: click
-              duration: 100ms
-              frequency: 2000Hz
+              rtttl: "click:d=16:o=6:b=150:b"
           - component.update: epaper
 
   - platform: gpio
@@ -193,10 +192,9 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
-          - buzzer.beep:
+          - rtttl.play:
               id: click
-              duration: 100ms
-              frequency: 2000Hz
+              rtttl: "click:d=16:o=6:b=150:b"
           - component.update: epaper
       - timing:
           - ON for at most 1s
@@ -211,10 +209,9 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
-          - buzzer.beep:
+          - rtttl.play:
               id: click
-              duration: 100ms
-              frequency: 2000Hz
+              rtttl: "click:d=16:o=6:b=150:b"
           - component.update: epaper
 
   - platform: gpio
@@ -245,10 +242,9 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
-          - buzzer.beep:
+          - rtttl.play:
               id: click
-              duration: 100ms
-              frequency: 2000Hz
+              rtttl: "click:d=16:o=6:b=150:b"
           - component.update: epaper
       - timing:
           - ON for at most 1s
@@ -263,10 +259,9 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_target\",\"zone\":%d,\"value\":%.1f}", z, t);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
-          - buzzer.beep:
+          - rtttl.play:
               id: click
-              duration: 100ms
-              frequency: 2000Hz
+              rtttl: "click:d=16:o=6:b=150:b"
           - component.update: epaper
 
   - platform: gpio
@@ -293,10 +288,9 @@ binary_sensor:
               char buf[64];
               snprintf(buf, sizeof(buf), "{\"action\":\"house\",\"value\":%s}", id(house_off) ? "true" : "false");
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
-          - buzzer.beep:
+          - rtttl.play:
               id: click
-              duration: 100ms
-              frequency: 2000Hz
+              rtttl: "click:d=16:o=6:b=150:b"
           - component.update: epaper
       - timing:
           - ON for at most 1s
@@ -308,16 +302,16 @@ binary_sensor:
               char buf[128];
               snprintf(buf, sizeof(buf), "{\"action\":\"set_mode\",\"zone\":%d,\"value\":\"%s\"}", z, id(z_mode)[z]);
               id(mqtt_client).publish("dash/cmd", std::string(buf), 0, true);
-          - buzzer.beep:
+          - rtttl.play:
               id: click
-              duration: 100ms
-              frequency: 2000Hz
+              rtttl: "click:d=16:o=6:b=150:b"
           - component.update: epaper
 
 display:
   - platform: epaper_spi
     id: epaper
     model: Waveshare-7.5in-V2
+    data_rate: 10MHz
     update_interval: never
     full_update_every: 20
     dimensions:
