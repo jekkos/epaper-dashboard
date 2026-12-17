@@ -340,10 +340,70 @@ automation:
                       data:
                         hvac_mode: heat
 
+  - id: dash_sync_better_thermostat
+    alias: Dash Sync Better Thermostat
+    initial_state: false  # DISABLED until the boiler is linked
+    mode: single
+    trigger:
+      - platform: state
+        entity_id:
+          - climate.living_radiator
+          - climate.bureau_radiator
+          - climate.bathroom_heater
+          - climate.hive_receiver
+          - input_select.active_room
+    action:
+      - variables:
+          room: "{{ states('input_select.active_room') }}"
+          op: >
+            {% set cmap = {'living': 'climate.living_radiator', 'office': 'climate.bureau_radiator', 'bathroom': 'climate.bathroom_heater', 'hive': 'climate.hive_receiver'} %}
+            {{ 'off' if states(cmap.get(room, 'climate.living_radiator')) == 'off' else 'heat' }}
+          tgt: >
+            {% set cmap = {'living': 'climate.living_radiator', 'office': 'climate.bureau_radiator', 'bathroom': 'climate.bathroom_heater', 'hive': 'climate.hive_receiver'} %}
+            {{ state_attr(cmap.get(room, 'climate.living_radiator'), 'temperature') | float(18) }}
+      - if:
+          condition:
+            - template:
+                value_template: "{{ op == 'off' }}"
+          then:
+            - service: climate.set_hvac_mode
+              target:
+                entity_id: climate.boiler
+              data:
+                hvac_mode: off
+      - if:
+          condition:
+            - template:
+                value_template: "{{ op != 'off' }}"
+          then:
+            - service: climate.set_hvac_mode
+              target:
+                entity_id: climate.boiler
+              data:
+                hvac_mode: heat
+            - service: climate.set_temperature
+              target:
+                entity_id: climate.boiler
+              data:
+                temperature: "{{ tgt }}"
+
+  - id: dash_boiler_demand_to_real
+    alias: Dash Boiler Demand To Real Boiler
+    initial_state: false  # DISABLED until the boiler is linked
+    mode: single
+    trigger:
+      - platform: state
+        entity_id: switch.boiler_demand
+    action:
+      - service: climate.set_hvac_mode
+        target:
+          entity_id: climate.real_boiler
+        data:
+          hvac_mode: "{{ 'heat' if is_state('switch.boiler_demand', 'on') else 'off' }}"
+
 # ---------------------------------------------------------------------------
-# Boiler control — NOT LINKED YET.
-# Original automations (removed): dash_sync_better_thermostat synced the active
-# room's operation to climate.boiler; dash_boiler_demand_to_real mapped
-# switch.boiler_demand -> climate.real_boiler. Re-add from git history once a
-# boiler entity exists.
+# Boiler control is kept above but DISABLED (initial_state: false) because the
+# boiler is not linked yet. Once climate.boiler / climate.real_boiler /
+# switch.boiler_demand exist, flip initial_state to true (or remove the line)
+# and reload the automations.
 # ---------------------------------------------------------------------------
